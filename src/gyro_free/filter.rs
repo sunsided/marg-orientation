@@ -82,7 +82,7 @@ impl<T> OwnedOrientationEstimator<T> {
     {
         // Perform a regular Kalman Filter prediction step.
         self.filter
-            .predict_nonlinear(|current, next| current.copy(next));
+            .predict_nonlinear(|current, next| current.copy_to(next));
         self.panic_if_nan();
     }
 
