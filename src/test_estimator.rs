@@ -420,11 +420,11 @@ impl<T> OwnedOrientationEstimator<T> {
             mat.set_at(2, 2, delta_t);
         });
 
-        let rates = *angular_rates * delta_t;
+        // B = Δt·I already scales by Δt, so u is the raw rate (Δθ = ω·Δt).
         self.control.control_vector_mut().apply(|vec| {
-            vec.set_row(0, rates.omega_x);
-            vec.set_row(1, rates.omega_y);
-            vec.set_row(2, rates.omega_z);
+            vec.set_row(0, angular_rates.omega_x);
+            vec.set_row(1, angular_rates.omega_y);
+            vec.set_row(2, angular_rates.omega_z);
         });
     }
 
@@ -956,10 +956,16 @@ mod tests {
 
         estimator.correct(&accelerometer, &magnetometer);
 
+        // TRIAD of these readings measures (roll, pitch, yaw) = (0, 0, π). With H = I,
+        // R = 0.01·I and prior variance 0.1·(1 + Δt²) + 0.01 per angle, the gain is ~0.917.
+        let prior_variance = 0.1 * (1.0 + delta_t * delta_t) + 0.01;
+        let gain = prior_variance / (prior_variance + 0.01);
         estimator.filter.state_vector().inspect(|vec| {
-            assert_eq!(vec.get_row(0).round7(), 0.0); // replace with approximate tests
-            assert_eq!(vec.get_row(1).round2(), 1.23); // replace with approximate tests
-            assert_eq!(vec.get_row(2).round2(), -1.5699999); // replace with approximate tests
+            assert!((vec.get_row(0) - 0.001 * (1.0 - gain)).abs() < 1e-6);
+            assert!((vec.get_row(1) - 0.002 * (1.0 - gain)).abs() < 1e-6);
+            assert!(
+                (vec.get_row(2) - (-0.001 + gain * (core::f32::consts::PI + 0.001))).abs() < 1e-4
+            );
         })
     }
 }
